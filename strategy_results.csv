@@ -1,0 +1,4 @@
+Strategy,Final Balance,Profit,Wins,Losses,Longest Losing Streak
+Fixed Bet,6000.0,-4000.0,384,616,14
+Martingale,17300.0,7300.0,60,100,8
+Fibonacci,4400.0,-5600.0,26,29,6

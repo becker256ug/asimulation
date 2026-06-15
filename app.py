@@ -1,113 +1,132 @@
 import streamlit as st
-import random
-import matplotlib.pyplot as plt
 
-st.title("🎮 Aviator Strategy Simulator (Web Version)")
+st.title("🧠 Aviator Multi-Strategy Decision Bot")
 
-# -----------------------
-# USER INPUTS (WEB UI)
-# -----------------------
-starting_balance = st.number_input("Starting Bankroll", value=10000)
-bet_amount = st.number_input("Bet Amount", value=100)
-cashout_target = st.slider("Cashout Target (x)", 1.1, 10.0, 2.5)
-rounds = st.number_input("Number of Rounds", value=500)
-
-strategy = st.selectbox(
-    "Choose Strategy",
-    ["Fixed Bet", "Martingale", "Fibonacci"]
+# ---------------- INPUT ----------------
+multipliers_input = st.text_area(
+    "Enter recent multipliers (comma separated)",
+    "1.20, 2.10, 1.05, 3.40, 1.15, 2.80, 1.10"
 )
 
-run = st.button("Run Simulation")
+cashout_target = st.slider("Cashout Target", 1.1, 10.0, 2.5)
 
-# -----------------------
-# SIMULATION LOGIC
-# -----------------------
-def simulate():
+run = st.button("Run Analysis")
 
-    balance = starting_balance
-    history = [balance]
+# ---------------- STRATEGY FUNCTIONS ----------------
 
-    wins = 0
-    losses = 0
-    losing_streak = 0
-    max_losing_streak = 0
+def fixed_strategy(data):
+    wins = losses = 0
+    streak = max_streak = 0
 
-    fib = [bet_amount, bet_amount]
-    pos = 0
-    current_bet = bet_amount
+    for m in data:
+        if m >= cashout_target:
+            wins += 1
+            streak = 0
+        else:
+            losses += 1
+            streak += 1
+            max_streak = max(max_streak, streak)
 
-    for _ in range(int(rounds)):
+    return wins, losses, max_streak
 
-        multiplier = round(random.uniform(1.0, 10.0), 2)
-        win = multiplier >= cashout_target
 
-        # ---------------- FIXED ----------------
-        if strategy == "Fixed Bet":
-            bet = bet_amount
+def martingale_strategy(data):
+    balance = 1000
+    bet = 100
+    wins = losses = 0
+    streak = max_streak = 0
 
-        # ---------------- MARTINGALE ----------------
-        elif strategy == "Martingale":
-            bet = current_bet
-
-        # ---------------- FIBONACCI ----------------
-        elif strategy == "Fibonacci":
-            if pos >= len(fib):
-                fib.append(fib[-1] + fib[-2])
-            bet = fib[pos]
-
-        # Skip if not enough balance
+    for m in data:
         if balance < bet:
             break
 
-        # WIN
-        if win:
-            profit = (bet * cashout_target) - bet
-            balance += profit
+        if m >= cashout_target:
+            balance += bet * (cashout_target - 1)
+            bet = 100
             wins += 1
-            losing_streak = 0
-
-            if strategy == "Martingale":
-                current_bet = bet_amount
-
-            if strategy == "Fibonacci":
-                pos = max(0, pos - 2)
-
-        # LOSS
+            streak = 0
         else:
             balance -= bet
+            bet *= 2
             losses += 1
-            losing_streak += 1
-            max_losing_streak = max(max_losing_streak, losing_streak)
+            streak += 1
+            max_streak = max(max_streak, streak)
 
-            if strategy == "Martingale":
-                current_bet = bet * 2
-
-            if strategy == "Fibonacci":
-                pos += 1
-
-        history.append(balance)
-
-    return balance, wins, losses, max_losing_streak, history
+    return wins, losses, max_streak, balance
 
 
-# -----------------------
-# RUN BUTTON
-# -----------------------
+def fibonacci_strategy(data):
+    fib = [100, 100]
+    pos = 0
+    balance = 1000
+
+    wins = losses = 0
+    streak = max_streak = 0
+
+    for m in data:
+
+        if pos >= len(fib):
+            fib.append(fib[-1] + fib[-2])
+
+        bet = fib[pos]
+
+        if balance < bet:
+            break
+
+        if m >= cashout_target:
+            balance += bet * (cashout_target - 1)
+            pos = max(0, pos - 2)
+            wins += 1
+            streak = 0
+        else:
+            balance -= bet
+            pos += 1
+            losses += 1
+            streak += 1
+            max_streak = max(max_streak, streak)
+
+    return wins, losses, max_streak, balance
+
+
+# ---------------- RUN ANALYSIS ----------------
 if run:
 
-    final_balance, wins, losses, max_streak, history = simulate()
+    data = [float(x.strip()) for x in multipliers_input.split(",") if x.strip()]
 
-    st.subheader("Results")
-    st.write("Final Balance:", round(final_balance, 2))
-    st.write("Wins:", wins)
-    st.write("Losses:", losses)
-    st.write("Longest Losing Streak:", max_streak)
+    st.subheader("📊 Strategy Comparison")
 
-    # GRAPH
-    fig, ax = plt.subplots()
-    ax.plot(history)
-    ax.set_title("Balance Over Time")
-    ax.set_xlabel("Round")
-    ax.set_ylabel("Balance")
+    f_w, f_l, f_s = fixed_strategy(data)
+    m_w, m_l, m_s, m_bal = martingale_strategy(data)
+    fi_w, fi_l, fi_s, fi_bal = fibonacci_strategy(data)
 
-    st.pyplot(fig)
+    st.write("### Fixed Strategy")
+    st.write(f"Wins: {f_w}, Losses: {f_l}, Max Streak: {f_s}")
+
+    st.write("### Martingale Strategy")
+    st.write(f"Wins: {m_w}, Losses: {m_l}, Max Streak: {m_s}, Balance: {m_bal}")
+
+    st.write("### Fibonacci Strategy")
+    st.write(f"Wins: {fi_w}, Losses: {fi_l}, Max Streak: {fi_s}, Balance: {fi_bal}")
+
+    # ---------------- BEST STRATEGY ----------------
+    st.subheader("🏆 Best Strategy")
+
+    results = {
+        "Fixed": f_w - f_l,
+        "Martingale": m_bal,
+        "Fibonacci": fi_bal
+    }
+
+    best = max(results, key=results.get)
+
+    st.success(f"Best Strategy: {best}")
+
+    # ---------------- DECISION ----------------
+    st.subheader("🧠 Decision Signal")
+
+    if best == "Martingale":
+        st.warning("⚠️ High Risk Strategy Dominant")
+    elif best == "Fibonacci":
+        st.info("⚡ Balanced Strategy Recommended")
+    else:
+        st.success("🟢 Stable Market Conditions (Fixed Strategy Works)")
